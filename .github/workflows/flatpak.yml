@@ -67,7 +67,47 @@ jobs:
       - name: Build flatpak
         run: |
           set -euo pipefail
-          flatpak-builder --repo=/tmp/repo --force-clean /tmp/fpb-build packaging/org.prismlauncher.PrismLauncher.Cracked.json
+          tar czf /tmp/approot.tar.gz -C /tmp/approot .
+          SHA=$(sha256sum /tmp/approot.tar.gz | awk '{print $1}')
+          cat > /tmp/manifest.json <<EOF
+          {
+            "app-id": "org.prismlauncher.PrismLauncher.Cracked",
+            "runtime": "org.freedesktop.Platform",
+            "runtime-version": "26.08",
+            "sdk": "org.freedesktop.Platform",
+            "command": "/app/PrismLauncher",
+            "finish-args": [
+              "--share=ipc",
+              "--socket=wayland",
+              "--socket=fallback-x11",
+              "--share=network",
+              "--device=all",
+              "--socket=pulseaudio",
+              "--filesystem=home",
+              "--talk-name=org.freedesktop.Notifications"
+            ],
+            "modules": [
+              {
+                "name": "prismlauncher-cracked",
+                "buildsystem": "simple",
+                "sources": [
+                  {
+                    "type": "archive",
+                    "url": "file:///tmp/approot.tar.gz",
+                    "sha256": "$SHA",
+                    "dest": "app"
+                  }
+                ],
+                "build-commands": [
+                  "mkdir -p /app",
+                  "if [ -d /builddir/app ]; then cp -a /builddir/app/. /app/; else cp -a ./app/. /app/; fi",
+                  "chmod +x /app/PrismLauncher /app/bin/prismlauncher /app/shared/bin/prismlauncher"
+                ]
+              }
+            ]
+          }
+          EOF
+          flatpak-builder --repo=/tmp/repo --force-clean /tmp/fpb-build /tmp/manifest.json
           flatpak build-bundle /tmp/repo /tmp/PrismLauncher-Cracked.flatpak org.prismlauncher.PrismLauncher.Cracked
 
       - name: Upload flatpak
