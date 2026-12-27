@@ -1,0 +1,77 @@
+name: Flatpak
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Run ID containing the Linux portable artifact
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  flatpak:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install flatpak tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder
+          sudo flatpak remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+
+      - name: Download portable build
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/art /tmp/extract
+          gh run download "${{ inputs.run_id }}" -R "${{ github.repository }}" -D /tmp/art
+          TAR="$(find /tmp/art -type f -iname '*portable*.tar.gz' | head -1)"
+          if [ -z "${TAR:-}" ]; then
+            echo "No portable artifact found in run ${{ inputs.run_id }}" >&2
+            find /tmp/art -type f | head -50 >&2
+            exit 1
+          fi
+          echo "Using $TAR"
+          tar xzf "$TAR" -C /tmp/extract
+          rm -rf /tmp/approot && mkdir -p /tmp/approot
+          if [ -d /tmp/extract/PrismLauncher ] && [ ! -e /tmp/extract/bin ]; then
+            cp -a /tmp/extract/PrismLauncher/. /tmp/approot/
+          else
+            cp -a /tmp/extract/. /tmp/approot/
+          fi
+          rm -f /tmp/approot/portable.txt
+          OLD=org.prismlauncher.PrismLauncher
+          NEW=org.prismlauncher.PrismLauncher.Cracked
+          mkdir -p /tmp/approot/share/applications
+          cp "/tmp/approot/share/applications/$OLD.desktop" "/tmp/approot/share/applications/$NEW.desktop"
+          sed -i "s|$OLD|$NEW|g" "/tmp/approot/share/applications/$NEW.desktop"
+          rm -f "/tmp/approot/share/applications/$OLD.desktop"
+          while IFS= read -r f; do
+            rel="${f#/tmp/approot/share/icons/}"
+            newrel="${rel//$OLD/$NEW}"
+            mkdir -p "/tmp/approot/share/icons/$(dirname "$newrel")"
+            cp "$f" "/tmp/approot/share/icons/$newrel"
+          done < <(find /tmp/approot/share/icons -type f)
+          ls /tmp/approot
+
+      - name: Install runtime
+        run: |
+          flatpak --user remote-add --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          flatpak --user install --noninteractive flathub org.freedesktop.Platform//26.08
+
+      - name: Build flatpak
+        run: |
+          set -euo pipefail
+          flatpak-builder --repo=/tmp/repo --force-clean /tmp/fpb-build packaging/org.prismlauncher.PrismLauncher.Cracked.json
+          flatpak build-bundle /tmp/repo /tmp/PrismLauncher-Cracked.flatpak org.prismlauncher.PrismLauncher.Cracked
+
+      - name: Upload flatpak
+        uses: actions/upload-artifact@v4
+        with:
+          name: prismlauncher-cracked-flatpak
+          path: /tmp/PrismLauncher-Cracked.flatpak
