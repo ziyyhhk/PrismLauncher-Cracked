@@ -70,6 +70,7 @@ jobs:
               f.write(content)
           PY
           sed -i '1s|.*|#!/bin/bash|' /tmp/approot/PrismLauncher
+          sed -i -e '/^chmod +x/d' -e 's|^exec -a .*|exec "$LAUNCHER_DIR/shared/bin/prismlauncher" "$@"|' /tmp/approot/PrismLauncher
           OLD=org.prismlauncher.PrismLauncher
           NEW=org.prismlauncher.PrismLauncher.Cracked
           mkdir -p /tmp/approot/share/applications
