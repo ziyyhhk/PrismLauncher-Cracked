@@ -100,8 +100,7 @@ jobs:
                 ],
                 "build-commands": [
                   "mkdir -p /app",
-                  "if [ -d /builddir/app ]; then cp -a /builddir/app/. /app/; else cp -a ./app/. /app/; fi",
-                  "chmod +x /app/PrismLauncher /app/bin/prismlauncher /app/shared/bin/prismlauncher"
+                  "if [ -d /builddir/app ]; then cp -a /builddir/app/. /app/; else cp -a ./app/. /app/; fi"
                 ]
               }
             ]
