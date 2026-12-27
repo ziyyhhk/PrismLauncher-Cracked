@@ -30,7 +30,7 @@ jobs:
           set -euo pipefail
           mkdir -p /tmp/art /tmp/extract
           gh run download "${{ inputs.run_id }}" -R "${{ github.repository }}" -D /tmp/art
-          TAR="$(find /tmp/art -type f -iname '*portable*.tar.gz' | head -1)"
+          TAR="$(find /tmp/art -type f -iname '*portable*.tar.gz' | grep -v aarch64 | head -1)"
           if [ -z "${TAR:-}" ]; then
             echo "No portable artifact found in run ${{ inputs.run_id }}" >&2
             find /tmp/art -type f | head -50 >&2
@@ -45,11 +45,37 @@ jobs:
             cp -a /tmp/extract/. /tmp/approot/
           fi
           rm -f /tmp/approot/portable.txt
+          # The portable bundles glibc 2.39 while the flatpak runtime ships a newer
+          # glibc; mixing them breaks the runtime tools. Use the runtime libc.
+          rm -f /tmp/approot/shared/lib/libc.so.6 /tmp/approot/shared/lib/libm.so.6 \
+                /tmp/approot/shared/lib/libpthread.so.0 /tmp/approot/shared/lib/libdl.so.2 \
+                /tmp/approot/shared/lib/librt.so.1
+          # Qt libraries live under a build-machine path; expose them to the app.
+          QT_LIBDIR="$(find /tmp/approot/shared/lib -name libQt6Core.so.6 -exec dirname {} \; | head -1)"
+          QT_PLUGIN_DIR="$(dirname "$QT_LIBDIR")/plugins"
+          QT_LIBREL="${QT_LIBDIR#/tmp/approot/}"
+          QT_PLUGINREL="${QT_PLUGIN_DIR#/tmp/approot/}"
+          python3 - "$QT_LIBREL" "$QT_PLUGINREL" <<'PY'
+          import sys
+          librel, plugrel = sys.argv[1], sys.argv[2]
+          path = "/tmp/approot/PrismLauncher"
+          with open(path) as f:
+              content = f.read()
+          injection = (
+              '\nexport LD_LIBRARY_PATH="$LAUNCHER_DIR/' + librel + ':$LAUNCHER_DIR/shared/lib:${LD_LIBRARY_PATH:-}"\n'
+              'export QT_PLUGIN_PATH="$LAUNCHER_DIR/' + plugrel + ':${QT_PLUGIN_PATH:-}"\n'
+          )
+          content = content.replace("# Run the launcher", injection + "\n# Run the launcher")
+          with open(path, "w") as f:
+              f.write(content)
+          PY
+          sed -i '1s|.*|#!/bin/bash|' /tmp/approot/PrismLauncher
           OLD=org.prismlauncher.PrismLauncher
           NEW=org.prismlauncher.PrismLauncher.Cracked
           mkdir -p /tmp/approot/share/applications
           cp "/tmp/approot/share/applications/$OLD.desktop" "/tmp/approot/share/applications/$NEW.desktop"
           sed -i "s|$OLD|$NEW|g" "/tmp/approot/share/applications/$NEW.desktop"
+          sed -i 's|^Exec=prismlauncher |Exec=/app/PrismLauncher |' "/tmp/approot/share/applications/$NEW.desktop"
           rm -f "/tmp/approot/share/applications/$OLD.desktop"
           while IFS= read -r f; do
             rel="${f#/tmp/approot/share/icons/}"
