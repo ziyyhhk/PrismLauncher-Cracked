@@ -50,6 +50,11 @@ jobs:
           rm -f /tmp/approot/shared/lib/libc.so.6 /tmp/approot/shared/lib/libm.so.6 \
                 /tmp/approot/shared/lib/libpthread.so.0 /tmp/approot/shared/lib/libdl.so.2 \
                 /tmp/approot/shared/lib/librt.so.1
+          # The real binary runs from /app/shared/bin, so Application::getJarPath()
+          # looks for resources under /app/shared/share; the jars actually live in
+          # /app/share. Link them together or every launch fails with
+          # "Java checker library could not be found".
+          ln -sfn ../share /tmp/approot/shared/share
           # Qt libraries live under a build-machine path; expose them to the app.
           QT_LIBDIR="$(find /tmp/approot/shared/lib -name libQt6Core.so.6 -exec dirname {} \; | head -1)"
           QT_PLUGIN_DIR="$(dirname "$QT_LIBDIR")/plugins"

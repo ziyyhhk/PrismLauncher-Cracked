@@ -97,6 +97,11 @@ runs:
           "$INSTALL_APPIMAGE_DIR"/bin/* "$QT_PLUGIN_PATH"/*/*.so \
           "$UBUNTU_LIB_PATH/libssl.so.3"  # I hate official qt builds
 
+        # sharun moves the real binary to shared/bin, while the launcher resolves
+        # its jars/resources relative to that prefix (<root>/share/PrismLauncher).
+        # Expose the top-level share/ directory under shared/ as well.
+        ln -sfn ../share "$INSTALL_APPIMAGE_DIR/shared/share"
+
         cp ~/bin/AppImageUpdate.AppImage "$INSTALL_APPIMAGE_DIR"/bin/
         # FIXME(@getchoo): gamemode doesn't seem to be very portable with DBus. Find a way to make it work!
         find "$INSTALL_APPIMAGE_DIR" -name '*gamemode*' -exec rm {} +
@@ -142,6 +147,10 @@ runs:
 
         # FIXME(@getchoo): gamemode doesn't seem to be very portable with DBus. Find a way to make it work!
         find "$INSTALL_PORTABLE_DIR" -name '*gamemode*' -exec rm {} +
+
+        # Same resource-path fix as the AppImage: the real binary runs from
+        # shared/bin but JavaCheck.jar/NewLaunch.jar live in share/PrismLauncher.
+        ln -sfn ../share "$INSTALL_PORTABLE_DIR/shared/share"
 
         "$PL_PACK" pack-linux "$INSTALL_PORTABLE_DIR" "$GITHUB_WORKSPACE/PrismLauncher-portable.tar.gz"
 

@@ -83,7 +83,8 @@ AccountListPage::AccountListPage(QWidget* parent) : QMainWindow(parent), ui(new 
 
     updateButtonStates();
 
-    // This fork is offline-only.
+    // This fork is offline-only: hide and disable every Microsoft sign-in entry point.
+    ui->actionAddMicrosoft->setVisible(false);
     ui->actionAddMicrosoft->setEnabled(false);
     ui->actionAddMicrosoft->setToolTip(tr("This build uses offline accounts. Use \"Add Offline\"."));
     ui->actionAddMicrosoft->setStatusTip(ui->actionAddMicrosoft->toolTip());
@@ -128,13 +129,9 @@ void AccountListPage::listChanged()
 
 void AccountListPage::on_actionAddMicrosoft_triggered()
 {
-    auto account = MSALoginDialog::newAccount(this);
-    if (account) {
-        m_accounts->addAccount(account);
-        if (m_accounts->count() == 1) {
-            m_accounts->setDefaultAccount(account);
-        }
-    }
+    // Offline-only fork: never open the Microsoft login dialog, even if the
+    // action is invoked programmatically or re-enabled from a context menu.
+    on_actionAddOffline_triggered();
 }
 
 void AccountListPage::on_actionAddOffline_triggered()
